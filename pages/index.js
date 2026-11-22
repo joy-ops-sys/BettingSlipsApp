@@ -3,7 +3,7 @@ import Head from 'next/head'
 import styles from '../styles/Home.module.css'
 import {
   oddsToDecimal, formatMoney, formatName, chicagoToday, addDays,
-  shortDate, longDate, buildBoardPost,
+  shortDate, longDate, buildBoardPost, weekStart, weekLabel,
 } from '../lib/board'
 
 const STATUS_CONFIG = {
@@ -197,6 +197,10 @@ export default function Home() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [expandedEntry, setExpandedEntry] = useState(null)
+  const [view, setView] = useState('day') // day | week
+  const [week, setWeek] = useState(null)
+  const [weekLoading, setWeekLoading] = useState(false)
+  const [weekError, setWeekError] = useState(false)
 
   const [showForm, setShowForm] = useState(false)
   const [scanStep, setScanStep] = useState('idle') // idle | scanning | error | confirm | done
@@ -261,10 +265,37 @@ export default function Home() {
     setLoading(false)
   }
 
+  async function fetchWeek(date) {
+    setWeekLoading(true)
+    setWeekError(false)
+    setExpandedEntry(null)
+    try {
+      const r = await fetch(`/api/week?date=${date}`)
+      const data = await r.json()
+      if (!r.ok) throw new Error(data.error || 'Load failed')
+      setWeek(data)
+    } catch (e) {
+      console.error(e)
+      setWeek(null)
+      setWeekError(true)
+    }
+    setWeekLoading(false)
+  }
+
   function goToDate(date) {
-    if (!date || date > today) return
+    if (!date) return
+    if (date > today) date = today
     setSelectedDate(date)
-    fetchEntries(date)
+    if (view === 'week') fetchWeek(date)
+    else fetchEntries(date)
+  }
+
+  function switchView(v) {
+    if (v === view) return
+    setView(v)
+    setExpandedEntry(null)
+    if (v === 'week') fetchWeek(selectedDate)
+    else fetchEntries(selectedDate)
   }
 
   const dayEntries = entries.filter(e => !e.date || e.date === selectedDate)
@@ -416,6 +447,7 @@ export default function Home() {
       }
 
       try { localStorage.setItem('ds_handle', name) } catch {}
+      if (view === 'week') fetchWeek(selectedDate)
       const entry = data.entry
       const onThisBoard = entry?.date === selectedDate || (!entry?.date && isToday)
       const others = entries.filter(e => e.id !== data.replaced_id && e.id !== entry?.id)
@@ -523,7 +555,10 @@ export default function Home() {
     try { sessionStorage.removeItem('ds_admin') } catch {}
   }
 
-  const xPost = buildBoardPost(dayEntries, selectedDate)
+  const thisWeek = weekStart(today)
+  const shownWeek = weekStart(selectedDate)
+  const xPost = view === 'week' ? (week?.post || '') : buildBoardPost(dayEntries, selectedDate)
+  const xLoading = view === 'week' ? weekLoading || !week : loading
 
   async function copyXPost() {
     try {
@@ -584,12 +619,25 @@ export default function Home() {
           </div>
         )}
 
+        {/* Daily / weekly switch */}
+        <div className={styles.viewSwitch} role="tablist" aria-label="Leaderboard view">
+          {[['day', 'Daily'], ['week', 'Weekly']].map(([v, label]) => (
+            <button key={v} role="tab" aria-selected={view === v}
+              className={`${styles.viewBtn} ${view === v ? styles.viewBtnActive : ''}`}
+              onClick={() => switchView(v)}>{label}</button>
+          ))}
+        </div>
+
         {/* Date navigation */}
         <div className={styles.dateNav}>
-          <button className={styles.dateArrow} onClick={() => goToDate(addDays(selectedDate, -1))} aria-label="Previous day">‹</button>
+          <button className={styles.dateArrow} onClick={() => goToDate(addDays(selectedDate, view === 'week' ? -7 : -1))} aria-label={view === 'week' ? 'Previous week' : 'Previous day'}>‹</button>
           <div className={styles.dateCenter}>
-            <span className={styles.dateKicker}>{isToday ? 'Today' : selectedDate === addDays(today, -1) ? 'Yesterday' : 'Past board'}</span>
-            <span className={styles.dateLabel}>{longDate(selectedDate)} <span className={styles.caret}>▾</span></span>
+            <span className={styles.dateKicker}>
+              {view === 'week'
+                ? shownWeek === thisWeek ? 'This week' : shownWeek === addDays(thisWeek, -7) ? 'Last week' : 'Past week'
+                : isToday ? 'Today' : selectedDate === addDays(today, -1) ? 'Yesterday' : 'Past board'}
+            </span>
+            <span className={styles.dateLabel}>{view === 'week' ? weekLabel(shownWeek) : longDate(selectedDate)} <span className={styles.caret}>▾</span></span>
             <input
               type="date"
               className={styles.dateOverlay}
@@ -600,12 +648,21 @@ export default function Home() {
               aria-label="Pick a date"
             />
           </div>
-          <button className={styles.dateArrow} onClick={() => goToDate(addDays(selectedDate, 1))} disabled={isToday} aria-label="Next day">›</button>
+          <button className={styles.dateArrow}
+            onClick={() => goToDate(addDays(selectedDate, view === 'week' ? 7 : 1))}
+            disabled={view === 'week' ? shownWeek === thisWeek : isToday}
+            aria-label={view === 'week' ? 'Next week' : 'Next day'}>›</button>
         </div>
-        {!isToday && (
-          <button className={styles.backToday} onClick={() => goToDate(today)}>Back to today</button>
+        {(view === 'week' ? shownWeek !== thisWeek : !isToday) && (
+          <button className={styles.backToday} onClick={() => goToDate(today)}>{view === 'week' ? 'Back to this week' : 'Back to today'}</button>
         )}
 
+        {view === 'week' && (
+          <WeekBoard week={week} loading={weekLoading} error={weekError} isCurrent={shownWeek === thisWeek}
+            expanded={expandedEntry} setExpanded={setExpandedEntry} onRetry={() => fetchWeek(selectedDate)} onSubmit={openUpload} />
+        )}
+
+        {view === 'day' && (<>
         {/* Day summary */}
         <div className={styles.stats}>
           <div className={styles.stat}>
@@ -782,17 +839,18 @@ export default function Home() {
             })
           )}
         </section>
+        </>)}
 
         {/* Admin-only X post */}
         {isAdmin && (
           <section className={styles.xpost}>
             <div className={styles.xpostHead}>
-              <span className={styles.xpostLabel}>𝕏 post · {shortDate(selectedDate)}</span>
+              <span className={styles.xpostLabel}>{view === 'week' ? `𝕏 weekly post · ${weekLabel(shownWeek)}` : `𝕏 post · ${shortDate(selectedDate)}`}</span>
               <span className={styles.adminBadge}>Admin</span>
             </div>
-            <pre className={styles.xpostText}>{loading ? 'Loading…' : xPost}</pre>
+            <pre className={styles.xpostText}>{xLoading ? 'Loading…' : xPost}</pre>
             <div className={styles.xpostActions}>
-              <button className={styles.copyBtn} onClick={copyXPost} disabled={loading}>
+              <button className={styles.copyBtn} onClick={copyXPost} disabled={xLoading}>
                 {copied ? 'Copied ✓' : 'Copy post'}
               </button>
               <a className={styles.postBtn} href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(xPost)}`} target="_blank" rel="noopener noreferrer">
@@ -990,6 +1048,98 @@ export default function Home() {
           </div>
         </div>
       )}
+    </>
+  )
+}
+
+// ── Weekly leaderboard ────────────────────────────────────
+function WeekBoard({ week, loading, error, isCurrent, expanded, setExpanded, onRetry, onSubmit }) {
+  const leaders = week?.leaders || []
+  return (
+    <>
+      <div className={styles.stats}>
+        <div className={styles.stat}>
+          <span className={styles.statValue}>{loading || !week ? '–' : week.slips}</span>
+          <span className={styles.statLabel}>Slips</span>
+        </div>
+        <div className={styles.stat}>
+          <span className={`${styles.statValue} ${week?.cashed ? styles.green : ''}`}>{loading || !week?.cashed ? '–' : formatMoney(week.cashed)}</span>
+          <span className={styles.statLabel}>Total cashed</span>
+        </div>
+        <div className={styles.stat}>
+          <span className={`${styles.statValue} ${week?.longest ? styles.accent : ''}`}>{loading || !week?.longest ? '–' : week.longest.odds}</span>
+          <span className={styles.statLabel}>Longest hit</span>
+        </div>
+      </div>
+
+      <div className={styles.sectionLabel}>Top earners · total won for the week</div>
+
+      <section className={styles.board}>
+        {loading ? (
+          <>
+            <div className={styles.skeleton} />
+            <div className={styles.skeleton} />
+            <div className={styles.skeleton} />
+          </>
+        ) : error ? (
+          <div className={styles.empty}>
+            <span className={styles.emptyTitle}>Couldn&apos;t load the week</span>
+            <span className={styles.emptySub}>Check your connection and try again.</span>
+            <button className={styles.secondaryBtn} onClick={onRetry}>Retry</button>
+          </div>
+        ) : leaders.length === 0 ? (
+          <div className={styles.empty}>
+            <span className={styles.emptyTitle}>{isCurrent ? 'No winners yet this week' : 'No winning slips that week'}</span>
+            <span className={styles.emptySub}>
+              {isCurrent ? 'Every winning slip adds to your weekly total. Get on the board early.' : 'Try another week with the arrows above.'}
+            </span>
+            {isCurrent && <button className={styles.primaryBtn} onClick={onSubmit}>Submit a slip</button>}
+          </div>
+        ) : (
+          leaders.slice(0, 10).map((p, i) => {
+            const key = 'w-' + p.name.toLowerCase()
+            const isOpen = expanded === key
+            const rankCls = [styles.rank1, styles.rank2, styles.rank3][i] || ''
+            return (
+              <article key={key} className={`${styles.entry} ${rankCls} ${isOpen ? styles.entryOpen : ''}`}>
+                <button className={styles.entryRow} onClick={() => setExpanded(isOpen ? null : key)} aria-expanded={isOpen}>
+                  <span className={styles.rank}>{i + 1}</span>
+                  <span className={styles.entryInfo}>
+                    <span className={styles.entryName}>{formatName(p.name)}</span>
+                    <span className={styles.entryDesc}>
+                      {p.wins} {p.wins === 1 ? 'win' : 'wins'}{p.best ? ` · best hit ${p.best.odds}` : ''}
+                    </span>
+                  </span>
+                  <span className={styles.entryMeta}>
+                    <span className={`${styles.mainVal} ${styles.green}`}>{formatMoney(p.total)}</span>
+                    <span className={styles.subVal}>total won</span>
+                  </span>
+                  <span className={styles.chevron} aria-hidden="true">›</span>
+                </button>
+                {isOpen && (
+                  <div className={styles.entryDetail}>
+                    <div className={styles.legsTitle}>Winning slips this week</div>
+                    {p.slips.map(e => (
+                      <div key={e.id} className={styles.legRow}>
+                        <div className={styles.legInfo}>
+                          <span className={styles.legSelection}>{e.description}</span>
+                          <span className={styles.legMarket}>{e.date ? longDate(e.date) : ''} · {e.odds}</span>
+                        </div>
+                        <div className={styles.legMeta}>
+                          <span className={styles.weekPayout}>{formatMoney(e.payout)}</span>
+                          {e.image_url && (
+                            <a href={e.image_url} target="_blank" rel="noopener noreferrer" className={styles.linkBtn}>Slip ↗</a>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </article>
+            )
+          })
+        )}
+      </section>
     </>
   )
 }
