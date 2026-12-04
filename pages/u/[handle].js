@@ -34,12 +34,9 @@ export async function getServerSideProps({ params, res }) {
 
 export default function PlayerPage({ handle, entries, today }) {
   const won = entries.filter(e => e.bet_status === 'won')
-  const lost = entries.filter(e => e.bet_status === 'lost')
   const total = won.reduce((s, e) => s + (Number(e.payout) || 0), 0)
   const month = monthStart(today)
   const monthTotal = won.filter(e => e.date >= month).reduce((s, e) => s + (Number(e.payout) || 0), 0)
-  const settled = won.length + lost.length
-  const winRate = settled ? Math.round((won.length / settled) * 100) : null
   const longest = won.reduce((b, e) => (!b || oddsToDecimal(e.odds) > oddsToDecimal(b.odds) ? e : b), null)
   const biggest = won.reduce((b, e) => (!b || Number(e.payout) > Number(b.payout) ? e : b), null)
   const sportCounts = {}
@@ -74,7 +71,7 @@ export default function PlayerPage({ handle, entries, today }) {
           </div>
         </section>
 
-        <div className={styles.statsGrid}>
+        <div className={`${styles.stats} ${styles.playerStats}`}>
           <div className={styles.stat}>
             <span className={`${styles.statValue} ${styles.green}`}>{formatMoney(total)}</span>
             <span className={styles.statLabel}>All-time won</span>
@@ -86,10 +83,6 @@ export default function PlayerPage({ handle, entries, today }) {
           <div className={styles.stat}>
             <span className={styles.statValue}>{won.length}</span>
             <span className={styles.statLabel}>Wins</span>
-          </div>
-          <div className={styles.stat}>
-            <span className={styles.statValue}>{winRate === null ? '–' : winRate + '%'}</span>
-            <span className={styles.statLabel}>Win rate</span>
           </div>
         </div>
 
