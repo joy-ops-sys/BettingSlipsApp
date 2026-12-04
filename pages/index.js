@@ -1,9 +1,11 @@
 import { useState, useEffect, useRef } from 'react'
-import Head from 'next/head'
+import Link from 'next/link'
+import SiteMeta from '../components/SiteMeta'
 import styles from '../styles/Home.module.css'
 import {
   oddsToDecimal, formatMoney, formatName, chicagoToday, addDays,
   shortDate, longDate, buildBoardPost, weekStart, weekLabel,
+  buildLeadersPost, aggregateWeek, monthStart, monthLabel, addMonths, sportEmoji, playerPath, SPORTS,
 } from '../lib/board'
 
 const STATUS_CONFIG = {
@@ -197,10 +199,14 @@ export default function Home() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [expandedEntry, setExpandedEntry] = useState(null)
-  const [view, setView] = useState('day') // day | week
-  const [week, setWeek] = useState(null)
-  const [weekLoading, setWeekLoading] = useState(false)
-  const [weekError, setWeekError] = useState(false)
+  const [view, setView] = useState('day') // day | week | month | all
+  const [periodData, setPeriodData] = useState(null)
+  const [periodLoading, setPeriodLoading] = useState(false)
+  const [periodError, setPeriodError] = useState(false)
+  const [sport, setSport] = useState('') // '' = all sports
+  const [editing, setEditing] = useState(null) // admin edit form for one slip
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [editError, setEditError] = useState('')
 
   const [showForm, setShowForm] = useState(false)
   const [scanStep, setScanStep] = useState('idle') // idle | scanning | error | confirm | done
@@ -265,42 +271,107 @@ export default function Home() {
     setLoading(false)
   }
 
-  async function fetchWeek(date) {
-    setWeekLoading(true)
-    setWeekError(false)
+  async function fetchPeriod(period, date) {
+    setPeriodLoading(true)
+    setPeriodError(false)
     setExpandedEntry(null)
     try {
-      const r = await fetch(`/api/week?date=${date}`)
+      const r = await fetch(`/api/leaders?period=${period}&date=${date}`)
       const data = await r.json()
       if (!r.ok) throw new Error(data.error || 'Load failed')
-      setWeek(data)
+      setPeriodData(data)
     } catch (e) {
       console.error(e)
-      setWeek(null)
-      setWeekError(true)
+      setPeriodData(null)
+      setPeriodError(true)
     }
-    setWeekLoading(false)
+    setPeriodLoading(false)
+  }
+
+  function reload(date = selectedDate, v = view) {
+    if (v === 'day') fetchEntries(date)
+    else fetchPeriod(v, date)
   }
 
   function goToDate(date) {
     if (!date) return
     if (date > today) date = today
     setSelectedDate(date)
-    if (view === 'week') fetchWeek(date)
-    else fetchEntries(date)
+    reload(date)
+  }
+
+  function step(n) {
+    if (view === 'week') return goToDate(addDays(selectedDate, 7 * n))
+    if (view === 'month') return goToDate(addMonths(selectedDate, n))
+    return goToDate(addDays(selectedDate, n))
   }
 
   function switchView(v) {
     if (v === view) return
     setView(v)
     setExpandedEntry(null)
-    if (v === 'week') fetchWeek(selectedDate)
-    else fetchEntries(selectedDate)
+    setEditing(null)
+    if (v !== 'day') setPeriodData(null)
+    reload(selectedDate, v)
   }
 
-  const dayEntries = entries.filter(e => !e.date || e.date === selectedDate)
-  const won = entries.filter(e => e.bet_status === 'won')
-  const pending = entries.filter(e => e.bet_status === 'pending')
+  const inSport = e => !sport || e.sport === sport
+  const dayEntries = entries.filter(e => (!e.date || e.date === selectedDate) && inSport(e))
+  const won = entries.filter(e => e.bet_status === 'won' && inSport(e))
+  const pending = entries.filter(e => e.bet_status === 'pending' && inSport(e))
+  const sportSource = view === 'day' ? entries : (periodData?.entries || [])
+  const sportsHere = SPORTS.filter(s => s.id === sport || sportSource.some(e => e.sport === s.id))
+
+  // ── Admin edits ──────────────────────────────────────────
+
+  function startEdit(entry) {
+    setEditing({
+      id: entry.id,
+      date: entry.date || selectedDate,
+      bet_status: entry.bet_status,
+      payout: entry.bet_status === 'pending' ? '' : String(entry.payout ?? ''),
+      sport: entry.sport || '',
+    })
+    setConfirmDelete(false)
+    setEditError('')
+  }
+
+  async function saveEdit() {
+    if (!editing) return
+    setEditError('')
+    try {
+      const body = { date: editing.date, bet_status: editing.bet_status, sport: editing.sport || null }
+      if (editing.bet_status === 'pending') body.payout = 0
+      else if (editing.payout !== '') body.payout = Number(editing.payout)
+      const r = await fetch(`/api/entries/${editing.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'x-admin-pin': adminKey },
+        body: JSON.stringify(body),
+      })
+      const data = await readJson(r)
+      if (!r.ok) throw new Error(data.error || 'Save failed')
+      setEditing(null)
+      reload()
+    } catch (err) {
+      setEditError(err.message)
+    }
+  }
+
+  async function deleteEntry() {
+    if (!editing) return
+    if (!confirmDelete) return setConfirmDelete(true)
+    setEditError('')
+    try {
+      const r = await fetch(`/api/entries/${editing.id}`, { method: 'DELETE', headers: { 'x-admin-pin': adminKey } })
+      const data = await readJson(r)
+      if (!r.ok) throw new Error(data.error || 'Delete failed')
+      setEditing(null)
+      setConfirmDelete(false)
+      reload()
+    } catch (err) {
+      setEditError(err.message)
+    }
+  }
 
   function sortedEntries() {
     if (tab === 'dollars') return [...won].sort((a, b) => b.payout - a.payout)
@@ -447,7 +518,7 @@ export default function Home() {
       }
 
       try { localStorage.setItem('ds_handle', name) } catch {}
-      if (view === 'week') fetchWeek(selectedDate)
+      if (view !== 'day') fetchPeriod(view, selectedDate)
       const entry = data.entry
       const onThisBoard = entry?.date === selectedDate || (!entry?.date && isToday)
       const others = entries.filter(e => e.id !== data.replaced_id && e.id !== entry?.id)
@@ -464,10 +535,10 @@ export default function Home() {
         setShareText(
           `Just cashed ${form.odds} for ${formatMoney(entry?.payout ?? form.payout)} 💰\n` +
           (rank ? `#${rank} on ${boardWord} DailySlips board 🏆` : `Up on ${boardWord} DailySlips board 🏆`) +
-          `\n\nThink you can top it? 👇\ndailyslips.app #DailySlips`
+          `\n\nThink you can top it? 👇\ndailyslips.app/u/${name} #DailySlips`
         )
       } else if (form.betStatus === 'pending') {
-        setShareText(`Locked in: ${form.description} (${form.odds}) 🎟️\nTracking it on the DailySlips board — sweat it with me 👇\ndailyslips.app #DailySlips`)
+        setShareText(`Locked in: ${form.description} (${form.odds}) 🎟️\nTracking it on the DailySlips board — sweat it with me 👇\ndailyslips.app/u/${name} #DailySlips`)
       } else {
         setShareText('')
       }
@@ -557,8 +628,26 @@ export default function Home() {
 
   const thisWeek = weekStart(today)
   const shownWeek = weekStart(selectedDate)
-  const xPost = view === 'week' ? (week?.post || '') : buildBoardPost(dayEntries, selectedDate)
-  const xLoading = view === 'week' ? weekLoading || !week : loading
+  const thisMonth = monthStart(today)
+  const shownMonth = monthStart(selectedDate)
+  const allDayEntries = entries.filter(e => !e.date || e.date === selectedDate)
+  const xPost = view === 'day'
+    ? buildBoardPost(allDayEntries, selectedDate)
+    : buildLeadersPost(periodData?.entries || [], view, selectedDate)
+  const xLoading = view === 'day' ? loading : periodLoading || !periodData
+  const xLabel = view === 'day' ? `𝕏 post · ${shortDate(selectedDate)}`
+    : view === 'week' ? `𝕏 weekly post · ${weekLabel(shownWeek)}`
+    : view === 'month' ? `𝕏 monthly post · ${monthLabel(selectedDate)}`
+    : '𝕏 all-time post'
+
+  const isCurrentPeriod = view === 'week' ? shownWeek === thisWeek : view === 'month' ? shownMonth === thisMonth : view === 'all' ? true : isToday
+  const navKicker = view === 'week'
+    ? shownWeek === thisWeek ? 'This week' : shownWeek === addDays(thisWeek, -7) ? 'Last week' : 'Past week'
+    : view === 'month'
+      ? shownMonth === thisMonth ? 'This month' : shownMonth === addMonths(thisMonth, -1) ? 'Last month' : 'Past month'
+      : isToday ? 'Today' : selectedDate === addDays(today, -1) ? 'Yesterday' : 'Past board'
+  const navLabel = view === 'week' ? weekLabel(shownWeek) : view === 'month' ? monthLabel(selectedDate) : longDate(selectedDate)
+  const unit = view === 'week' ? 'week' : view === 'month' ? 'month' : 'day'
 
   async function copyXPost() {
     try {
@@ -590,10 +679,7 @@ export default function Home() {
 
   return (
     <>
-      <Head>
-        <title>DailySlips — Daily Bet Leaderboard</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-      </Head>
+      <SiteMeta />
 
       <header className={styles.header}>
         <div className={styles.headerInner}>
@@ -619,9 +705,9 @@ export default function Home() {
           </div>
         )}
 
-        {/* Daily / weekly switch */}
+        {/* Day / week / month / all-time switch */}
         <div className={styles.viewSwitch} role="tablist" aria-label="Leaderboard view">
-          {[['day', 'Daily'], ['week', 'Weekly']].map(([v, label]) => (
+          {[['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['all', 'All-time']].map(([v, label]) => (
             <button key={v} role="tab" aria-selected={view === v}
               className={`${styles.viewBtn} ${view === v ? styles.viewBtnActive : ''}`}
               onClick={() => switchView(v)}>{label}</button>
@@ -629,37 +715,47 @@ export default function Home() {
         </div>
 
         {/* Date navigation */}
-        <div className={styles.dateNav}>
-          <button className={styles.dateArrow} onClick={() => goToDate(addDays(selectedDate, view === 'week' ? -7 : -1))} aria-label={view === 'week' ? 'Previous week' : 'Previous day'}>‹</button>
-          <div className={styles.dateCenter}>
-            <span className={styles.dateKicker}>
-              {view === 'week'
-                ? shownWeek === thisWeek ? 'This week' : shownWeek === addDays(thisWeek, -7) ? 'Last week' : 'Past week'
-                : isToday ? 'Today' : selectedDate === addDays(today, -1) ? 'Yesterday' : 'Past board'}
-            </span>
-            <span className={styles.dateLabel}>{view === 'week' ? weekLabel(shownWeek) : longDate(selectedDate)} <span className={styles.caret}>▾</span></span>
-            <input
-              type="date"
-              className={styles.dateOverlay}
-              value={selectedDate}
-              max={today}
-              onClick={e => { try { e.currentTarget.showPicker && e.currentTarget.showPicker() } catch {} }}
-              onChange={e => goToDate(e.target.value)}
-              aria-label="Pick a date"
-            />
+        {view !== 'all' && (
+          <div className={styles.dateNav}>
+            <button className={styles.dateArrow} onClick={() => step(-1)} aria-label={`Previous ${unit}`}>‹</button>
+            <div className={styles.dateCenter}>
+              <span className={styles.dateKicker}>{navKicker}</span>
+              <span className={styles.dateLabel}>{navLabel} <span className={styles.caret}>▾</span></span>
+              <input
+                type="date"
+                className={styles.dateOverlay}
+                value={selectedDate}
+                max={today}
+                onClick={e => { try { e.currentTarget.showPicker && e.currentTarget.showPicker() } catch {} }}
+                onChange={e => goToDate(e.target.value)}
+                aria-label="Pick a date"
+              />
+            </div>
+            <button className={styles.dateArrow} onClick={() => step(1)} disabled={isCurrentPeriod} aria-label={`Next ${unit}`}>›</button>
           </div>
-          <button className={styles.dateArrow}
-            onClick={() => goToDate(addDays(selectedDate, view === 'week' ? 7 : 1))}
-            disabled={view === 'week' ? shownWeek === thisWeek : isToday}
-            aria-label={view === 'week' ? 'Next week' : 'Next day'}>›</button>
-        </div>
-        {(view === 'week' ? shownWeek !== thisWeek : !isToday) && (
-          <button className={styles.backToday} onClick={() => goToDate(today)}>{view === 'week' ? 'Back to this week' : 'Back to today'}</button>
+        )}
+        {view !== 'all' && !isCurrentPeriod && (
+          <button className={styles.backToday} onClick={() => goToDate(today)}>{view === 'day' ? 'Back to today' : `Back to this ${unit}`}</button>
         )}
 
-        {view === 'week' && (
-          <WeekBoard week={week} loading={weekLoading} error={weekError} isCurrent={shownWeek === thisWeek}
-            expanded={expandedEntry} setExpanded={setExpandedEntry} onRetry={() => fetchWeek(selectedDate)} onSubmit={openUpload} />
+        {/* Sport filter */}
+        {sportsHere.length > 0 && (
+          <div className={styles.sportChips} role="tablist" aria-label="Filter by sport">
+            <button className={`${styles.chip} ${!sport ? styles.chipActive : ''}`} onClick={() => { setSport(''); setExpandedEntry(null) }}>All sports</button>
+            {sportsHere.map(s => (
+              <button key={s.id} className={`${styles.chip} ${sport === s.id ? styles.chipActive : ''}`}
+                onClick={() => { setSport(sport === s.id ? '' : s.id); setExpandedEntry(null) }}>
+                {s.emoji} {s.id}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {view !== 'day' && (
+          <LeadersBoard period={view} data={periodData} loading={periodLoading} error={periodError}
+            isCurrent={isCurrentPeriod} sport={sport}
+            expanded={expandedEntry} setExpanded={setExpandedEntry}
+            onRetry={() => reload()} onSubmit={openUpload} />
         )}
 
         {view === 'day' && (<>
@@ -751,7 +847,7 @@ export default function Home() {
                         {formatName(entry.name)}
                         {isAdmin && entry.manual_fields && <span className={styles.typedBadge} title={`Typed in: ${entry.manual_fields}`}>typed</span>}
                       </span>
-                      <span className={styles.entryDesc}>{entry.description}</span>
+                      <span className={styles.entryDesc}>{entry.sport ? sportEmoji(entry.sport) + ' ' : ''}{entry.description}</span>
                     </span>
                     <span className={styles.entryMeta}>
                       {isPending ? (
@@ -811,11 +907,14 @@ export default function Home() {
                       )}
 
                       <div className={styles.detailActions}>
-                        {entry.image_url && (
-                          <a href={entry.image_url} target="_blank" rel="noopener noreferrer" className={styles.linkBtn}>
-                            View slip ↗
-                          </a>
-                        )}
+                        <div className={styles.detailLinks}>
+                          <Link href={playerPath(entry.name)} className={styles.linkBtn}>{formatName(entry.name)}&apos;s page →</Link>
+                          {entry.image_url && (
+                            <a href={entry.image_url} target="_blank" rel="noopener noreferrer" className={styles.linkBtn}>
+                              View slip ↗
+                            </a>
+                          )}
+                        </div>
                         {isPending && isAdmin && (
                           <div className={styles.settleRow}>
                             <span>Settle:</span>
@@ -832,6 +931,47 @@ export default function Home() {
                           Typed in by the player (AI couldn&apos;t read it): {entry.manual_fields.replace(/,/g, ', ')}. Check the slip.
                         </div>
                       )}
+                      {isAdmin && (
+                        <div className={styles.adminEdit}>
+                          {editing?.id === entry.id ? (
+                            <>
+                              <div className={styles.adminEditGrid}>
+                                <label>Board date
+                                  <input type="date" value={editing.date} max={today} onChange={e => setEditing(f => ({ ...f, date: e.target.value }))} />
+                                </label>
+                                <label>Status
+                                  <select value={editing.bet_status} onChange={e => setEditing(f => ({ ...f, bet_status: e.target.value }))}>
+                                    <option value="won">Won</option>
+                                    <option value="lost">Lost</option>
+                                    <option value="pending">Pending</option>
+                                  </select>
+                                </label>
+                                <label>Payout ($)
+                                  <input type="number" inputMode="decimal" step="0.01" min="0" value={editing.payout}
+                                    disabled={editing.bet_status === 'pending'}
+                                    onChange={e => setEditing(f => ({ ...f, payout: e.target.value }))} />
+                                </label>
+                                <label>Sport
+                                  <select value={editing.sport} onChange={e => setEditing(f => ({ ...f, sport: e.target.value }))}>
+                                    <option value="">—</option>
+                                    {SPORTS.map(s => <option key={s.id} value={s.id}>{s.emoji} {s.id}</option>)}
+                                  </select>
+                                </label>
+                              </div>
+                              <div className={styles.adminEditActions}>
+                                <button className={styles.adminSave} onClick={saveEdit}>Save</button>
+                                <button className={styles.adminCancel} onClick={() => setEditing(null)}>Cancel</button>
+                                <button className={`${styles.adminDelete} ${confirmDelete ? styles.adminDeleteArmed : ''}`} onClick={deleteEntry}>
+                                  {confirmDelete ? 'Tap again to delete' : 'Delete'}
+                                </button>
+                              </div>
+                              {editError && <span className={styles.adminError}>{editError}</span>}
+                            </>
+                          ) : (
+                            <button className={styles.adminEditBtn} onClick={() => startEdit(entry)}>✎ Edit slip</button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </article>
@@ -845,7 +985,7 @@ export default function Home() {
         {isAdmin && (
           <section className={styles.xpost}>
             <div className={styles.xpostHead}>
-              <span className={styles.xpostLabel}>{view === 'week' ? `𝕏 weekly post · ${weekLabel(shownWeek)}` : `𝕏 post · ${shortDate(selectedDate)}`}</span>
+              <span className={styles.xpostLabel}>{xLabel}</span>
               <span className={styles.adminBadge}>Admin</span>
             </div>
             <pre className={styles.xpostText}>{xLoading ? 'Loading…' : xPost}</pre>
@@ -1052,30 +1192,40 @@ export default function Home() {
   )
 }
 
-// ── Weekly leaderboard ────────────────────────────────────
-function WeekBoard({ week, loading, error, isCurrent, expanded, setExpanded, onRetry, onSubmit }) {
-  const leaders = week?.leaders || []
+// ── Week / month / all-time leaderboard ──────────────────
+const PERIOD_WORDS = { week: 'this week', month: 'this month', all: 'all-time' }
+
+function LeadersBoard({ period, data, loading, error, isCurrent, sport, expanded, setExpanded, onRetry, onSubmit }) {
+  const entries = (data?.entries || []).filter(e => !sport || e.sport === sport)
+  const w = aggregateWeek(entries)
+  const leaders = w.leaders
+  const busy = loading || !data
+  const word = period === 'all' ? 'all-time' : isCurrent ? PERIOD_WORDS[period] : `that ${period}`
+  const biggestHits = period === 'all'
+    ? entries.filter(e => e.bet_status === 'won').sort((a, b) => b.payout - a.payout).slice(0, 5)
+    : []
+
   return (
     <>
       <div className={styles.stats}>
         <div className={styles.stat}>
-          <span className={styles.statValue}>{loading || !week ? '–' : week.slips}</span>
-          <span className={styles.statLabel}>Slips</span>
+          <span className={styles.statValue}>{busy ? '–' : period === 'all' ? w.wins : w.slips}</span>
+          <span className={styles.statLabel}>{period === 'all' ? 'Winning slips' : 'Slips'}</span>
         </div>
         <div className={styles.stat}>
-          <span className={`${styles.statValue} ${week?.cashed ? styles.green : ''}`}>{loading || !week?.cashed ? '–' : formatMoney(week.cashed)}</span>
+          <span className={`${styles.statValue} ${w.cashed ? styles.green : ''}`}>{busy || !w.cashed ? '–' : formatMoney(w.cashed)}</span>
           <span className={styles.statLabel}>Total cashed</span>
         </div>
         <div className={styles.stat}>
-          <span className={`${styles.statValue} ${week?.longest ? styles.accent : ''}`}>{loading || !week?.longest ? '–' : week.longest.odds}</span>
+          <span className={`${styles.statValue} ${w.longest ? styles.accent : ''}`}>{busy || !w.longest ? '–' : w.longest.odds}</span>
           <span className={styles.statLabel}>Longest hit</span>
         </div>
       </div>
 
-      <div className={styles.sectionLabel}>Top earners · total won for the week</div>
+      <div className={styles.sectionLabel}>Top earners · total won {period === 'all' ? 'all-time' : `for the ${period}`}{sport ? ` · ${sport}` : ''}</div>
 
       <section className={styles.board}>
-        {loading ? (
+        {busy && !error ? (
           <>
             <div className={styles.skeleton} />
             <div className={styles.skeleton} />
@@ -1083,21 +1233,21 @@ function WeekBoard({ week, loading, error, isCurrent, expanded, setExpanded, onR
           </>
         ) : error ? (
           <div className={styles.empty}>
-            <span className={styles.emptyTitle}>Couldn&apos;t load the week</span>
+            <span className={styles.emptyTitle}>Couldn&apos;t load the board</span>
             <span className={styles.emptySub}>Check your connection and try again.</span>
             <button className={styles.secondaryBtn} onClick={onRetry}>Retry</button>
           </div>
         ) : leaders.length === 0 ? (
           <div className={styles.empty}>
-            <span className={styles.emptyTitle}>{isCurrent ? 'No winners yet this week' : 'No winning slips that week'}</span>
+            <span className={styles.emptyTitle}>No winning {sport ? sport + ' ' : ''}slips {word}</span>
             <span className={styles.emptySub}>
-              {isCurrent ? 'Every winning slip adds to your weekly total. Get on the board early.' : 'Try another week with the arrows above.'}
+              {isCurrent ? 'Every winning slip adds to your total. Get on the board.' : 'Try another one with the arrows above.'}
             </span>
             {isCurrent && <button className={styles.primaryBtn} onClick={onSubmit}>Submit a slip</button>}
           </div>
         ) : (
-          leaders.slice(0, 10).map((p, i) => {
-            const key = 'w-' + p.name.toLowerCase()
+          leaders.slice(0, period === 'all' ? 25 : 10).map((p, i) => {
+            const key = 'p-' + p.name.toLowerCase()
             const isOpen = expanded === key
             const rankCls = [styles.rank1, styles.rank2, styles.rank3][i] || ''
             return (
@@ -1118,11 +1268,11 @@ function WeekBoard({ week, loading, error, isCurrent, expanded, setExpanded, onR
                 </button>
                 {isOpen && (
                   <div className={styles.entryDetail}>
-                    <div className={styles.legsTitle}>Winning slips this week</div>
-                    {p.slips.map(e => (
+                    <div className={styles.legsTitle}>Winning slips</div>
+                    {p.slips.slice(0, 10).map(e => (
                       <div key={e.id} className={styles.legRow}>
                         <div className={styles.legInfo}>
-                          <span className={styles.legSelection}>{e.description}</span>
+                          <span className={styles.legSelection}>{e.sport ? sportEmoji(e.sport) + ' ' : ''}{e.description}</span>
                           <span className={styles.legMarket}>{e.date ? longDate(e.date) : ''} · {e.odds}</span>
                         </div>
                         <div className={styles.legMeta}>
@@ -1133,6 +1283,9 @@ function WeekBoard({ week, loading, error, isCurrent, expanded, setExpanded, onR
                         </div>
                       </div>
                     ))}
+                    <div className={styles.detailActions}>
+                      <Link href={playerPath(p.name)} className={styles.linkBtn}>{formatName(p.name)}&apos;s page →</Link>
+                    </div>
                   </div>
                 )}
               </article>
@@ -1140,6 +1293,25 @@ function WeekBoard({ week, loading, error, isCurrent, expanded, setExpanded, onR
           })
         )}
       </section>
+
+      {biggestHits.length > 0 && !busy && (
+        <>
+          <div className={styles.sectionLabel} style={{ marginTop: 24 }}>Biggest hits ever{sport ? ` · ${sport}` : ''}</div>
+          <section className={styles.board}>
+            {biggestHits.map((e, i) => (
+              <Link key={e.id} href={playerPath(e.name)} className={styles.slipRow}>
+                <div className={styles.legInfo}>
+                  <span className={styles.legSelection}>{i + 1}. {formatName(e.name)}</span>
+                  <span className={styles.legMarket}>{e.sport ? sportEmoji(e.sport) + ' ' : ''}{e.description} · {e.odds}</span>
+                </div>
+                <div className={styles.legMeta}>
+                  <span className={styles.weekPayout}>{formatMoney(e.payout)}</span>
+                </div>
+              </Link>
+            ))}
+          </section>
+        </>
+      )}
     </>
   )
 }

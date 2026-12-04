@@ -97,7 +97,7 @@
 /* Daily / weekly switch */
 .viewSwitch {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(4, 1fr);
   gap: 4px;
   padding: 4px;
   margin-bottom: 10px;
@@ -957,6 +957,167 @@
 }
 .shareBtn:hover { opacity: 0.88; }
 .doneState .secondaryBtn { width: 100%; }
+
+/* Sport filter chips */
+.sportChips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  margin: 0 -16px 12px;
+  padding: 0 16px 2px;
+  scrollbar-width: none;
+}
+.sportChips::-webkit-scrollbar { display: none; }
+.chip {
+  flex-shrink: 0;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 0.5px solid var(--border2);
+  background: var(--bg2);
+  color: var(--text2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+.chip:hover { color: var(--text); }
+.chipActive { background: var(--text); color: #0a0a0a; border-color: var(--text); }
+.chipActive:hover { color: #0a0a0a; }
+
+.detailLinks { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+
+/* Admin edit panel on a slip */
+.adminEdit {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 0.5px dashed var(--border2);
+}
+.adminEditBtn {
+  background: transparent;
+  border: none;
+  padding: 4px 0;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.adminEditGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.adminEditGrid label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text3);
+}
+.adminEditGrid input, .adminEditGrid select {
+  width: 100%;
+  background: var(--bg);
+  border: 0.5px solid var(--border2);
+  border-radius: var(--radius-sm);
+  padding: 9px 10px;
+  font-size: 16px;
+  font-family: 'DM Sans', sans-serif;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text);
+  outline: none;
+  color-scheme: dark;
+}
+.adminEditGrid input:disabled { opacity: 0.4; }
+.adminEditActions { display: flex; gap: 8px; flex-wrap: wrap; }
+.adminSave, .adminCancel, .adminDelete {
+  padding: 9px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 600;
+  border: 0.5px solid var(--border2);
+  background: var(--bg3);
+  color: var(--text2);
+}
+.adminSave { background: var(--accent); color: #0a0a0a; border-color: transparent; }
+.adminDelete { margin-left: auto; color: #e05c5c; }
+.adminDeleteArmed { background: #e05c5c; color: #0a0a0a; border-color: transparent; }
+
+/* Player page */
+.backLink {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text2);
+  padding: 8px 4px;
+}
+.backLink:hover { color: var(--accent); }
+.brand { color: inherit; }
+.playerMain { padding-bottom: 48px; }
+.playerHero { padding: 8px 0 18px; }
+.playerKicker {
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--accent);
+}
+.playerName {
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 44px;
+  letter-spacing: 1px;
+  line-height: 1.05;
+  color: var(--text);
+  word-break: break-all;
+}
+.playerLinks { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--text2); margin-top: 4px; }
+.playerLinks a { color: var(--text2); }
+.playerLinks a:hover { color: var(--accent); }
+.statsGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.bestRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.bestCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  background: var(--bg2);
+  border: 0.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  min-width: 0;
+}
+.bestValue { font-family: 'DM Mono', monospace; font-size: 20px; font-weight: 500; }
+.bestDesc {
+  font-size: 12px;
+  color: var(--text2);
+  line-height: 1.4;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.slipRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 12px;
+  background: var(--bg2);
+  border: 0.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: inherit;
+}
+a.slipRow:hover { border-color: var(--border2); }
 
 /* ───────── Phones ───────── */
 @media (max-width: 600px) {

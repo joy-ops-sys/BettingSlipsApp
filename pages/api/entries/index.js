@@ -1,4 +1,5 @@
 import { verifyScan, normOdds, normMoney, normName } from '../../../lib/security'
+import { notifySlip } from '../../../lib/notify'
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -104,6 +105,7 @@ export default async function handler(req, res) {
       date: boardDate,
       legs: legs || null,
       manual_fields: manualFields.length ? manualFields.join(',') : null,
+      sport: scan.sport || null,
     }
 
     // 4. Settled slip for a bet this player already has pending → update that entry
@@ -112,6 +114,7 @@ export default async function handler(req, res) {
       if (open) {
         const saved = await save(`${SUPABASE_URL}/rest/v1/entries?id=eq.${open.id}`, 'PATCH', record, headers)
         if (!saved.ok) return res.status(500).json({ error: saved.error })
+        await notifySlip(saved.entry, { settled: true })
         return res.status(200).json({ entry: saved.entry, settled: true, replaced_id: open.id })
       }
     }
@@ -119,6 +122,7 @@ export default async function handler(req, res) {
     // 5. New entry
     const saved = await save(`${SUPABASE_URL}/rest/v1/entries`, 'POST', record, headers)
     if (!saved.ok) return res.status(500).json({ error: saved.error })
+    await notifySlip(saved.entry)
     return res.status(201).json({ entry: saved.entry })
   }
 
@@ -126,13 +130,18 @@ export default async function handler(req, res) {
   res.status(405).end(`Method ${req.method} Not Allowed`)
 }
 
-// Writes a row; if the optional manual_fields column hasn't been added in Supabase yet, retries without it.
+// Writes a row; if an optional column (manual_fields, sport) hasn't been added in Supabase yet, retries without it.
+const OPTIONAL_COLUMNS = ['manual_fields', 'sport']
 async function save(url, method, record, headers) {
-  let r = await fetch(url, { method, headers, body: JSON.stringify(record) })
+  let body = { ...record }
+  let r = await fetch(url, { method, headers, body: JSON.stringify(body) })
   let data = await r.json()
-  if (!r.ok && JSON.stringify(data).includes('manual_fields')) {
-    const { manual_fields, ...rest } = record
-    r = await fetch(url, { method, headers, body: JSON.stringify(rest) })
+  for (let i = 0; !r.ok && i < OPTIONAL_COLUMNS.length; i++) {
+    const text = JSON.stringify(data)
+    const missing = OPTIONAL_COLUMNS.filter(c => c in body && text.includes(c))
+    if (!missing.length) break
+    missing.forEach(c => delete body[c])
+    r = await fetch(url, { method, headers, body: JSON.stringify(body) })
     data = await r.json()
   }
   if (!r.ok) return { ok: false, error: JSON.stringify(data) }

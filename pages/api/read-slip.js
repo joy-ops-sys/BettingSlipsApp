@@ -4,6 +4,7 @@
 //        old_slip, window_closed, ai_busy, ai_timeout, ai_unavailable
 
 import { signScan, normOdds, normMoney } from '../../lib/security'
+import { normSport } from '../../lib/board'
 
 export const config = {
   api: { bodyParser: { sizeLimit: '10mb' } },
@@ -95,6 +96,7 @@ export default async function handler(req, res) {
   "description": "brief overall bet description: teams, sport, bet type max 70 chars",
   "bet_status": "won, lost, or pending based on what the slip shows",
   "sportsbook": "name of sportsbook e.g. FanDuel, DraftKings",
+  "sport": "exactly one of: NFL, CFB (college football), NBA, CBB (college basketball, men's or women's), WNBA, MLB (or college baseball), NHL, Soccer, UFC (or other MMA), Boxing, Golf, Tennis, Racing (horse racing), Multi (a parlay mixing different sports), Other",
   "legs": [
     {
       "selection": "team or player selected",
@@ -211,7 +213,9 @@ If a field is not visible use null for dates, empty string for text, 0 for numbe
     payout: payout && payout > 0 ? payout : (status === 'lost' ? 0 : null),
     bet_status: status,
     board_date: parsed.board_date || todayStr,
+    sport: normSport(parsed.sport),
   }
+  parsed.sport = scan.sport
   parsed.scan_token = signScan(scan)
   parsed.locked = {
     odds: scan.odds !== null,
