@@ -86,6 +86,9 @@ export default async function handler(req, res) {
   "placed_month": "month the bet was PLACED/BET as integer 1-12 if visible, otherwise null",
   "placed_day": "day the bet was PLACED/BET as integer 1-31 if visible, otherwise null",
   "placed_year": "year the bet was PLACED/BET as integer e.g. 2026 if visible, otherwise null",
+  "event_month": "month the GAME/EVENT was played as integer 1-12, only if a game date is shown on the slip (for multiple games, the LATEST one), otherwise null",
+  "event_day": "day the GAME/EVENT was played as integer 1-31, same rule, otherwise null",
+  "event_year": "year the GAME/EVENT was played as integer e.g. 2026, same rule, otherwise null",
   "odds": "overall American format odds e.g. +450 or -110. For parlays use the combined/total odds.",
   "stake": "amount wagered as number only e.g. 10.00",
   "payout": "amount won or total payout as number only e.g. 19.62",
@@ -184,6 +187,16 @@ If a field is not visible use null for dates, empty string for text, 0 for numbe
     // A bet that settled yesterday (Chicago date) and is submitted before 10am CT
     // belongs on yesterday's board, not today's.
     if (settledYesterday && isPre10amCST) parsed.board_date = yesterdayStr
+  } else if (isPre10amCST && (parsed.bet_status === 'won' || parsed.bet_status === 'lost')) {
+    // No settled date on the slip (FanDuel/DraftKings often only show when it was placed).
+    // Before 10am, a finished bet whose game was yesterday — or, with no game date shown,
+    // that was placed yesterday — settled last night, so it belongs on yesterday's board.
+    const toDate = (y, m, d) => (y && m && d ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null)
+    const eventDate = toDate(parseInt(parsed.event_year), parseInt(parsed.event_month), parseInt(parsed.event_day))
+    const placedDate = toDate(parseInt(parsed.placed_year), parseInt(parsed.placed_month), parseInt(parsed.placed_day))
+    if (eventDate ? eventDate === yesterdayStr : placedDate === yesterdayStr) {
+      parsed.board_date = yesterdayStr
+    }
   }
 
   // Sign what the AI read, so these numbers can't be changed before submitting.
