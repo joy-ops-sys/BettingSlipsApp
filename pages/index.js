@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import SiteMeta from '../components/SiteMeta'
+import SiteHeader from '../components/SiteHeader'
 import styles from '../styles/Home.module.css'
 import {
   oddsToDecimal, formatMoney, formatName, chicagoToday, addDays,
@@ -517,7 +518,7 @@ export default function Home() {
         throw new Error(data.error || 'Save failed')
       }
 
-      try { localStorage.setItem('ds_handle', name) } catch {}
+      try { localStorage.setItem('ds_handle', name); window.dispatchEvent(new Event('ds-handle')) } catch {}
       if (view !== 'day') fetchPeriod(view, selectedDate)
       const entry = data.entry
       const onThisBoard = entry?.date === selectedDate || (!entry?.date && isToday)
@@ -681,15 +682,7 @@ export default function Home() {
     <>
       <SiteMeta />
 
-      <header className={styles.header}>
-        <div className={styles.headerInner}>
-          <div className={styles.brand}>
-            <h1 className={styles.logo}>DailySlips</h1>
-            <span className={styles.tagline}>Daily bet leaderboard</span>
-          </div>
-          <button className={styles.submitBtn} onClick={openUpload}>+ Submit slip</button>
-        </div>
-      </header>
+      <SiteHeader onSubmit={openUpload} />
 
       <main className={styles.container}>
         {showInstallBanner && (
@@ -1181,6 +1174,9 @@ export default function Home() {
                   <a className={styles.shareBtn} href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noopener noreferrer">
                     Share on 𝕏
                   </a>
+                )}
+                {form.name && (
+                  <Link href={playerPath(form.name)} className={styles.secondaryBtn} style={{ width: '100%', textAlign: 'center' }}>View your profile</Link>
                 )}
                 <button className={shareText ? styles.secondaryBtn : styles.primaryBtn} onClick={resetForm}>See the board</button>
               </div>

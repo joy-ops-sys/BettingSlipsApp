@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import SiteMeta from '../../components/SiteMeta'
+import SiteHeader from '../../components/SiteHeader'
 import styles from '../../styles/Home.module.css'
 import {
   oddsToDecimal, formatMoney, formatName, chicagoToday, longDate, monthStart, sportEmoji,
@@ -51,15 +52,7 @@ export default function PlayerPage({ handle, entries, today }) {
     <>
       <SiteMeta title={`${name} on DailySlips`} description={summary} path={`/u/${handle}`} />
 
-      <header className={styles.header}>
-        <div className={styles.headerInner}>
-          <Link href="/" className={styles.brand}>
-            <span className={styles.logo}>DailySlips</span>
-            <span className={styles.tagline}>Daily bet leaderboard</span>
-          </Link>
-          <Link href="/" className={styles.backLink}>‹ Board</Link>
-        </div>
-      </header>
+      <SiteHeader />
 
       <main className={`${styles.container} ${styles.playerMain}`}>
         <section className={styles.playerHero}>

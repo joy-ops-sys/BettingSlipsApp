@@ -1120,11 +1120,78 @@
 }
 a.slipRow:hover { border-color: var(--border2); }
 
+/* Header navigation */
+.headerNav { display: flex; align-items: center; gap: 8px; }
+.navLink {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text2);
+}
+.navLink:hover { color: var(--text); }
+.navLinkActive { color: var(--accent); }
+.meBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px 5px 5px;
+  border-radius: 999px;
+  border: 0.5px solid var(--border2);
+  background: var(--bg2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.meBtn:hover { border-color: var(--accent); }
+.meShort { display: none; }
+.meDot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #0a0a0a;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Players page */
+.searchWrap { position: relative; margin-bottom: 14px; }
+.searchWrap span {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text3);
+  font-size: 16px;
+  pointer-events: none;
+}
+.searchInput {
+  width: 100%;
+  background: var(--bg2);
+  border: 0.5px solid var(--border2);
+  border-radius: var(--radius);
+  padding: 13px 14px 13px 30px;
+  font-size: 16px;
+  color: var(--text);
+  outline: none;
+}
+.searchInput:focus { border-color: rgba(232, 255, 71, 0.45); }
+.searchInput::placeholder { color: var(--text3); }
+.playerRow { display: block; color: inherit; }
+
 /* ───────── Phones ───────── */
 @media (max-width: 600px) {
   .headerInner { padding: 10px 16px; }
   .logo { font-size: 26px; }
   .submitBtn { display: none; }
+  .meText { display: none; }
+  .meShort { display: inline; }
+  .meBtn { padding: 3px 10px 3px 3px; gap: 6px; }
+  .navLink { padding: 8px 6px; }
 
   .container { padding: 16px 16px calc(96px + env(safe-area-inset-bottom)); }
 
