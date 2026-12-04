@@ -23,13 +23,12 @@ export default function SiteHeader({ onSubmit, active = '' }) {
         </Link>
         <nav className={styles.headerNav}>
           <Link href="/players" className={`${styles.navLink} ${active === 'players' ? styles.navLinkActive : ''}`}>Players</Link>
-          {me && (
-            <Link href={playerPath(me)} className={`${styles.meBtn} ${active === 'me' ? styles.navLinkActive : ''}`} aria-label="My profile">
-              <span className={styles.meDot}>{me.replace(/^@+/, '').slice(0, 1).toUpperCase()}</span>
-              <span className={styles.meText}>My profile</span>
-              <span className={styles.meShort}>Me</span>
-            </Link>
-          )}
+          {/* "Me" — your profile if this phone knows your handle, otherwise Players so you can pick yourself */}
+          <Link href={me ? playerPath(me) : '/players?me=1'} className={`${styles.meBtn} ${active === 'me' ? styles.navLinkActive : ''}`} aria-label="My profile">
+            <span className={styles.meDot}>{me ? me.replace(/^@+/, '').slice(0, 1).toUpperCase() : '?'}</span>
+            <span className={styles.meText}>My profile</span>
+            <span className={styles.meShort}>Me</span>
+          </Link>
           {onSubmit && <button className={styles.submitBtn} onClick={onSubmit}>+ Submit slip</button>}
         </nav>
       </div>

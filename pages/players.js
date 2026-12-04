@@ -10,8 +10,10 @@ export default function PlayersPage() {
   const [players, setPlayers] = useState(null)
   const [error, setError] = useState(false)
   const [q, setQ] = useState('')
+  const [pickMe, setPickMe] = useState(false)
 
   useEffect(() => {
+    try { setPickMe(new URLSearchParams(window.location.search).get('me') === '1' && !localStorage.getItem('ds_handle')) } catch {}
     fetch('/api/leaders?period=all')
       .then(r => r.json())
       .then(data => {
@@ -46,6 +48,12 @@ export default function PlayersPage() {
           <span className={styles.playerKicker}>All-time</span>
           <h1 className={styles.playerName}>Players</h1>
         </section>
+
+        {pickMe && (
+          <div className={styles.boardNote} style={{ margin: '0 0 12px' }}>
+            Find your handle below, open your profile, and tap <b>This is me</b>. The Me button will take you straight there after that.
+          </div>
+        )}
 
         <div className={styles.searchWrap}>
           <span aria-hidden="true">@</span>

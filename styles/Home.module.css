@@ -1080,6 +1080,24 @@
   gap: 8px;
   margin-bottom: 8px;
 }
+.thisIsMe {
+  margin: 6px 0 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 0.5px solid rgba(232, 255, 71, 0.4);
+  background: rgba(232, 255, 71, 0.08);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+.thisIsMe:hover { background: rgba(232, 255, 71, 0.16); }
+.yourProfile {
+  display: inline-block;
+  margin: 6px 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--green);
+}
 .playerStats { margin-top: 0; margin-bottom: 8px; }
 .bestRow {
   display: grid;

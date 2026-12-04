@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import SiteMeta from '../../components/SiteMeta'
 import SiteHeader from '../../components/SiteHeader'
@@ -34,6 +35,20 @@ export async function getServerSideProps({ params, res }) {
 }
 
 export default function PlayerPage({ handle, entries, today }) {
+  const [mine, setMine] = useState(null) // null = not known yet
+
+  useEffect(() => {
+    try { setMine((localStorage.getItem('ds_handle') || '').toLowerCase() === handle.toLowerCase()) } catch { setMine(false) }
+  }, [handle])
+
+  function claimProfile() {
+    try {
+      localStorage.setItem('ds_handle', handle)
+      window.dispatchEvent(new Event('ds-handle'))
+      setMine(true)
+    } catch {}
+  }
+
   const won = entries.filter(e => e.bet_status === 'won')
   const total = won.reduce((s, e) => s + (Number(e.payout) || 0), 0)
   const month = monthStart(today)
@@ -58,6 +73,10 @@ export default function PlayerPage({ handle, entries, today }) {
         <section className={styles.playerHero}>
           <span className={styles.playerKicker}>Player</span>
           <h1 className={styles.playerName}>{name}</h1>
+          {mine === false && (
+            <button className={styles.thisIsMe} onClick={claimProfile}>This is me</button>
+          )}
+          {mine === true && <span className={styles.yourProfile}>✓ Your profile</span>}
           <div className={styles.playerLinks}>
             <a href={`https://x.com/${handle}`} target="_blank" rel="noopener noreferrer">View on 𝕏 ↗</a>
             {favSport && <span>Plays mostly {sportEmoji(favSport)} {favSport}</span>}
